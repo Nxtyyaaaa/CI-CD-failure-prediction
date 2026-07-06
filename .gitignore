@@ -25,3 +25,20 @@ dataset/train_Drain3_dataset/
 
 output/features.csv
 output/features.parquet
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Data
+processed_data/
+*.parquet
+*.npy
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
