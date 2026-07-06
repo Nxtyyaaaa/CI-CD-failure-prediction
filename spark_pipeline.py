@@ -1,129 +1,72 @@
+from pathlib import Path
+import os
+import sys
+
+# Tell Spark exactly which Python to use
+PYTHON_EXE = sys.executable
+
+os.environ["PYSPARK_PYTHON"] = PYTHON_EXE
+os.environ["PYSPARK_DRIVER_PYTHON"] = PYTHON_EXE
+
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import (
-    col, when, avg, to_timestamp,
-    hour, dayofweek, input_file_name
-)
-from pyspark.sql.window import Window
 
-# -------------------------------
-# 1. Start Spark Session
-# -------------------------------
-spark = SparkSession.builder \
-    .appName("CICD Failure Prediction - Advanced Pipeline") \
+spark = (
+    SparkSession.builder
+    .appName("CI-CD Failure Prediction ETL")
+    .master("local[*]")
+    .config("spark.pyspark.python", PYTHON_EXE)
+    .config("spark.pyspark.driver.python", PYTHON_EXE)
+    .config("spark.python.worker.reuse", "false")
+    .config("spark.sql.shuffle.partitions", "4")
     .getOrCreate()
-
-# -------------------------------
-# 2. Load Dataset
-# -------------------------------
-df = spark.read.option("header", "true").csv("dataset/data.csv")
-
-# -------------------------------
-# 3. Clean Column Names
-# -------------------------------
-for c in df.columns:
-    df = df.withColumnRenamed(c, c.strip().replace(" ", "_"))
-
-print("\n=== RAW DATA ===")
-df.show(5, truncate=False)
-
-# -------------------------------
-# 4. Data Type Fixes
-# -------------------------------
-
-# Convert timestamp
-df = df.withColumn(
-    "timestamp",
-    to_timestamp("timestamp")
 )
 
-# -------------------------------
-# 5. Feature Engineering
-# -------------------------------
+spark.sparkContext.setLogLevel("ERROR")
 
-# Target variable (failure)
-df = df.withColumn(
-    "is_failure",
-    when(col("status") == "failed", 1).otherwise(0)
+print("=" * 60)
+print("Python used by Spark:", PYTHON_EXE)
+print("=" * 60)
+
+dataset = Path("dataset/experiment_dataset")
+
+rows = []
+
+print("Scanning dataset...\n")
+
+for project in sorted(dataset.iterdir()):
+
+    if not project.is_dir():
+        continue
+
+    print(f"Project: {project.name}")
+
+    for pair in sorted(project.iterdir()):
+
+        if not pair.is_dir():
+            continue
+
+        rows.append(
+            (
+                project.name,
+                pair.name,
+                str(pair.resolve())
+            )
+        )
+
+print(f"\nCollected {len(rows)} pipeline pairs.\n")
+
+df = spark.createDataFrame(
+    rows,
+    ["project", "pair", "path"]
 )
 
-# Error detection from message (case-insensitive)
-df = df.withColumn(
-    "error_flag",
-    when(col("message").rlike("(?i)error|failed|exception"), 1).otherwise(0)
-)
+print("=" * 60)
+print("DATASET SUMMARY")
+print("=" * 60)
 
-# -------------------------------
-# 6. Time-Based Features
-# -------------------------------
+df.show(10, truncate=False)
 
-df = df.withColumn("hour", hour("timestamp"))
-df = df.withColumn("day_of_week", dayofweek("timestamp"))
+print("\nTotal Projects:", df.select("project").distinct().count())
+print("Total Pipeline Pairs:", df.count())
 
-# -------------------------------
-# 7. Pipeline-Level Aggregation
-# -------------------------------
-
-window_pipeline = Window.partitionBy("pipeline_id")
-
-df = df.withColumn(
-    "failure_rate",
-    avg("is_failure").over(window_pipeline)
-)
-
-# -------------------------------
-# 8. Rolling Failure Trend (KEY)
-# -------------------------------
-
-window_time = Window.partitionBy("pipeline_id") \
-    .orderBy("timestamp") \
-    .rowsBetween(-3, 0)
-
-df = df.withColumn(
-    "recent_failure_rate",
-    avg("is_failure").over(window_time)
-)
-
-# -------------------------------
-# 9. Failure Streak (ADVANCED)
-# -------------------------------
-
-window_streak = Window.partitionBy("pipeline_id") \
-    .orderBy("timestamp") \
-    .rowsBetween(Window.unboundedPreceding, 0)
-
-from pyspark.sql.functions import sum as spark_sum
-
-df = df.withColumn(
-    "failure_streak",
-    spark_sum("is_failure").over(window_streak)
-)
-
-# -------------------------------
-# 10. Final Output
-# -------------------------------
-
-print("\n=== FINAL FEATURE DATASET ===")
-df.select(
-    "pipeline_id",
-    "status",
-    "is_failure",
-    "error_flag",
-    "failure_rate",
-    "recent_failure_rate",
-    "failure_streak",
-    "hour",
-    "day_of_week"
-).show(10, truncate=False)
-
-# -------------------------------
-# 11. Save for ML
-# -------------------------------
-
-df.write.mode("overwrite").parquet("processed_data")
-
-print("\n✅ FINAL DATASET SAVED → processed_data/")
-
-# -------------------------------
-# 12. Stop Spark
-# -------------------------------
 spark.stop()
