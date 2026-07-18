@@ -1,33 +1,74 @@
 import joblib
 import pandas as pd
 
-model = joblib.load("model.pkl")
+# -----------------------------------------------------
+# Load Trained Model
+# -----------------------------------------------------
 
-data = pd.DataFrame([{
-    "failure_streak": 2,
-    "hour": 14,
-    "day_of_week": 3
-}])
+model = joblib.load("models/best_model.pkl")
 
-prediction = model.predict(data)
-prob = model.predict_proba(data)
+# -----------------------------------------------------
+# Sample Input
+# (Replace values with actual inputs)
+# -----------------------------------------------------
 
-print("Prediction:", prediction[0])
-print("Failure Probability:", prob[0][1])
+sample = {
+    "log_length": 2500,
+    "line_count": 120,
+    "error_count": 8,
+    "warning_count": 5,
+    "exception_count": 2,
+    "timeout_count": 1,
+    "failed_count": 4,
+    "success_count": 18,
+    "build_count": 6,
+    "job_count": 7
+}
 
-threshold = 0.5
+df = pd.DataFrame([sample])
 
-prediction = model.predict(data)[0]
-prob = model.predict_proba(data)[0][1]
+# -----------------------------------------------------
+# Prediction
+# -----------------------------------------------------
 
-print("Raw Probability:", round(prob, 4))
+prediction = model.predict(df)[0]
+probability = model.predict_proba(df)[0][1]
 
-if prob > 0.8:
-    risk = "HIGH RISK"
-elif prob > 0.5:
-    risk = "MEDIUM RISK"
+# -----------------------------------------------------
+# Risk Classification
+# -----------------------------------------------------
+
+if probability < 0.30:
+    risk = "LOW"
+
+elif probability < 0.70:
+    risk = "MEDIUM"
+
 else:
-    risk = "LOW RISK"
+    risk = "HIGH"
 
-print("Prediction:", "Failure" if prediction else "Success")
-print("Risk Level:", risk)
+# -----------------------------------------------------
+# Display
+# -----------------------------------------------------
+
+print("=" * 60)
+
+print("Prediction")
+print("-" * 60)
+
+print(
+    "Status :",
+    "FAILURE" if prediction else "SUCCESS"
+)
+
+print(
+    "Failure Probability :",
+    f"{probability:.2%}"
+)
+
+print(
+    "Risk Level :",
+    risk
+)
+
+print("=" * 60)
