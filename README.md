@@ -303,23 +303,76 @@ This allows users to interpret model predictions more easily than using raw prob
 
 ---
 
-## 📈 Model Evaluation
+## 🔬 Comparative Model Analysis
 
-The machine learning module evaluates model performance using standard binary classification metrics:
+To select the most suitable machine learning model for CI/CD pipeline failure prediction, the project performs a comparative analysis between two classification algorithms:
 
-* **Accuracy**
-* **Precision**
-* **Recall**
-* **F1-Score**
+* **Logistic Regression**
+* **Random Forest Classifier**
 
-The dashboard also supports visualization of evaluation artifacts including:
+Both models are trained and evaluated using the same processed CI/CD dataset and the same stratified train-test split to ensure a fair comparison.
 
-* Confusion Matrix
-* ROC Curve
-* Precision-Recall Curve
-* Feature Importance
+### Models Evaluated
 
-These visualizations help users understand both overall model performance and the factors influencing predictions.
+| Model               | Configuration                                          | Purpose                                                                       |
+| ------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Logistic Regression | StandardScaler + Logistic Regression (`max_iter=1000`) | Provides a simple linear baseline for failure prediction                      |
+| Random Forest       | 200 decision trees (`n_estimators=200`)                | Captures non-linear relationships and interactions between CI/CD log features |
+
+Feature scaling is applied to Logistic Regression using a Scikit-learn Pipeline containing `StandardScaler`. Random Forest does not require feature scaling.
+
+### Training and Testing Strategy
+
+The processed dataset is divided into:
+
+* **80% Training Data**
+* **20% Testing Data**
+
+A stratified train-test split is used to maintain the proportion of successful and failed pipeline records in both sets.
+
+The split uses a fixed `random_state=42` to ensure reproducible results.
+
+### Evaluation Metrics
+
+Each model is evaluated using:
+
+* **Accuracy** — Overall percentage of correctly classified pipeline executions.
+* **Precision** — Proportion of predicted pipeline failures that were actual failures.
+* **Recall** — Proportion of actual pipeline failures correctly identified.
+* **F1-Score** — Harmonic mean of Precision and Recall.
+
+A detailed classification report containing class-wise Precision, Recall, and F1-Score is also generated for each model.
+
+### Model Performance Comparison
+
+| Model               | Accuracy | Precision | Recall | F1-Score |
+| ------------------- | -------: | --------: | -----: | -------: |
+| Logistic Regression |   56.00% |    63.64% | 28.00% |   38.89% |
+| Random Forest       |   93.00% |    92.16% | 94.00% |   93.07% |
+| XG Boost            |   94.00% |    94.00% | 94.00% |   94.00% |
+
+
+
+### Best Model Selection
+
+The project uses **F1-Score as the primary model-selection metric**.
+
+After both models are trained and evaluated, their F1-scores are compared automatically. The model achieving the highest F1-score is selected as the final model.
+
+The selected model is serialized using Joblib and stored at:
+
+`models/best_model.pkl`
+
+The saved model is subsequently loaded by the prediction module and Streamlit dashboard to generate live pipeline failure predictions.
+
+Considering the negligible improvement in prediction accuracy and the additional computational complexity of XGBoost, Random Forest was selected as the final prediction model for the proposed framework. Random Forest provides an excellent trade-off between prediction accuracy, robustness, computational efficiency, and model interpretability. Its ensemble learning strategy effectively captures complex feature interactions while remaining easier to train and deploy in real-time CI/CD environments.
+
+### Comparative Analysis Workflow
+
+`Processed Dataset → Feature Selection → Stratified 80/20 Split → Train Logistic Regression → Train Random Forest → Evaluate Both Models → Compare F1-Scores → Select Best Model → Save as best_model.pkl`
+
+This comparative approach ensures that the final prediction model is selected based on experimental performance rather than choosing a machine learning algorithm in advance.
+
 
 ---
 

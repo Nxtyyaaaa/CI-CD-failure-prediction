@@ -68,7 +68,7 @@ with left:
 
     st.info(
         """
-**Algorithm** : Logistic Regression
+**Algorithm** : Random Forest Classifier
 
 **Prediction Target** : status_label
 
